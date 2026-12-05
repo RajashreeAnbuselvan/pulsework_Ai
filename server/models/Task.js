@@ -45,18 +45,22 @@ const taskSchema = new mongoose.Schema(
                     type: String,
                     required: true
                 },
+                filename: {
+                    type: String,
+                    default: ''
+                },
                 url: {
                     type: String,
                     required: true
                 },
+                // kept for backward compat with existing Cloudinary records
                 public_id: {
                     type: String,
-                    required: true
+                    default: ''
                 },
                 resourceType: {
                     type: String,
-                    enum: ['image', 'raw'],
-                    required: true
+                    default: 'image'
                 },
                 format: String,
                 size: Number,

@@ -5,6 +5,8 @@ const router = express.Router();
 const {
     register,
     login,
+    logout,
+    getMe,
     changePassword,
     forgotPassword,
     resetPassword
@@ -30,6 +32,8 @@ const {
 // REGISTER & LOGIN
 router.post('/register', authLimiter, register);
 router.post('/login', authLimiter, login);
+router.post('/logout', authMiddleware, logout);
+router.get('/me', authMiddleware, getMe);
 
 // FORGOT & RESET PASSWORD
 router.post('/forgot-password', passwordResetLimiter, forgotPassword);
@@ -44,34 +48,6 @@ router.put('/my-profile', authMiddleware, updateMyProfile);
 
 // DELETE MY ACCOUNT
 router.delete('/my-account', authMiddleware, deleteMyAccount);
-
-// ADMIN ROUTE
-router.get(
-    '/admin',
-    authMiddleware,
-    roleMiddleware('admin'),
-    (req, res) => {
-        res.status(200).json({
-            success: true,
-            message: 'Welcome Admin! You have admin access.',
-            user: req.user
-        });
-    }
-);
-
-// MEMBER ROUTE
-router.get(
-    '/member',
-    authMiddleware,
-    roleMiddleware('member'),
-    (req, res) => {
-        res.status(200).json({
-            success: true,
-            message: 'Welcome Member! You have member access.',
-            user: req.user
-        });
-    }
-);
 
 // ADMIN USER MANAGEMENT
 router.get(

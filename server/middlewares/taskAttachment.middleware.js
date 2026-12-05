@@ -1,32 +1,34 @@
 const multer = require('multer');
+const path = require('path');
+const crypto = require('crypto');
 
-const allowedTypes = [
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'application/pdf'
-];
+const allowedMimes = ['image/jpeg', 'image/png'];
 
-const storage = multer.memoryStorage();
-
-const fileFilter = (req, file, callback) => {
-    if (!allowedTypes.includes(file.mimetype)) {
-        const error = new Error(
-            'Only JPG, PNG, WEBP and PDF files are allowed.'
-        );
-
-        error.statusCode = 400;
-        return callback(error);
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        cb(null, path.join(__dirname, '../uploads'));
+    },
+    filename: (req, file, cb) => {
+        const ext = path.extname(file.originalname).toLowerCase();
+        const unique = crypto.randomBytes(16).toString('hex');
+        cb(null, `${unique}${ext}`);
     }
+});
 
-    callback(null, true);
+const fileFilter = (req, file, cb) => {
+    if (!allowedMimes.includes(file.mimetype)) {
+        const error = new Error('Only JPG and PNG files are allowed.');
+        error.statusCode = 400;
+        return cb(error);
+    }
+    cb(null, true);
 };
 
 const taskAttachmentUpload = multer({
     storage,
     fileFilter,
     limits: {
-        fileSize: 10 * 1024 * 1024,
+        fileSize: 5 * 1024 * 1024,
         files: 1
     }
 });

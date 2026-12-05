@@ -1,88 +1,43 @@
 const mongoose = require('mongoose');
+const path = require('path');
+const fs = require('fs');
 const Task = require('../models/Task');
-const cloudinary = require('../config/cloudinary');
 
 const isAdmin = (req) => req.user.role === 'admin';
 
-const canAccessTask = (task, req) => {
-    return (
-        isAdmin(req) ||
-        task.createdBy.toString() === req.user.id
-    );
-};
+const canAccessTask = (task, req) =>
+    isAdmin(req) || task.createdBy.toString() === req.user.id;
 
-// Upload file to Cloudinary
-const uploadToCloudinary = (file, resourceType) => {
-    return new Promise((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-            {
-                folder: 'pulseworks/task-attachments',
-                resource_type: resourceType
-            },
-            (error, result) => {
-                if (error) {
-                    return reject(error);
-                }
-
-                resolve(result);
-            }
-        );
-
-        stream.end(file.buffer);
-    });
-};
-
-// ADD TASK ATTACHMENT
+// ADD TASK ATTACHMENT (local disk)
 const addTaskAttachment = async (req, res, next) => {
-    let uploadedFile = null;
-    let resourceType = null;
-
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-            return res.status(400).json({
-                success: false,
-                message: 'Invalid task ID.'
-            });
+            return res.status(400).json({ success: false, message: 'Invalid task ID.' });
         }
 
         if (!req.file) {
-            return res.status(400).json({
-                success: false,
-                message: 'Please select a file to upload.'
-            });
+            return res.status(400).json({ success: false, message: 'Please select a file to upload.' });
         }
 
         const task = await Task.findById(req.params.id);
 
         if (!task) {
-            return res.status(404).json({
-                success: false,
-                message: 'Task not found.'
-            });
+            fs.unlink(req.file.path, () => {});
+            return res.status(404).json({ success: false, message: 'Task not found.' });
         }
 
         if (!canAccessTask(task, req)) {
-            return res.status(403).json({
-                success: false,
-                message: 'You are not allowed to modify this task.'
-            });
+            fs.unlink(req.file.path, () => {});
+            return res.status(403).json({ success: false, message: 'You are not allowed to modify this task.' });
         }
-
-        resourceType = req.file.mimetype.startsWith('image/')
-            ? 'image'
-            : 'raw';
-
-        uploadedFile = await uploadToCloudinary(
-            req.file,
-            resourceType
-        );
 
         const attachment = {
             originalName: req.file.originalname,
-            url: uploadedFile.secure_url,
-            public_id: uploadedFile.public_id,
-            resourceType,
-            format: uploadedFile.format,
+            filename: req.file.filename,
+            url: `/uploads/${req.file.filename}`,
+            public_id: '',
+            resourceType: 'image',
+            format: path.extname(req.file.originalname).replace('.', ''),
             size: req.file.size
         };
 
@@ -91,27 +46,11 @@ const addTaskAttachment = async (req, res, next) => {
 
         return res.status(201).json({
             success: true,
-            message: 'Task attachment uploaded successfully.',
-            attachment: task.attachments[
-                task.attachments.length - 1
-            ]
+            message: 'Attachment uploaded successfully.',
+            attachment: task.attachments[task.attachments.length - 1]
         });
     } catch (error) {
-        // Remove uploaded Cloudinary file if database saving fails
-        if (uploadedFile) {
-            try {
-                await cloudinary.uploader.destroy(
-                    uploadedFile.public_id,
-                    { resource_type: resourceType }
-                );
-            } catch (cleanupError) {
-                console.error(
-                    'Cloudinary cleanup failed:',
-                    cleanupError.message
-                );
-            }
-        }
-
+        if (req.file) fs.unlink(req.file.path, () => {});
         next(error);
     }
 };
@@ -123,57 +62,42 @@ const deleteTaskAttachment = async (req, res, next) => {
             !mongoose.Types.ObjectId.isValid(req.params.id) ||
             !mongoose.Types.ObjectId.isValid(req.params.attachmentId)
         ) {
-            return res.status(400).json({
-                success: false,
-                message: 'Invalid task or attachment ID.'
-            });
+            return res.status(400).json({ success: false, message: 'Invalid task or attachment ID.' });
         }
 
         const task = await Task.findById(req.params.id);
 
         if (!task) {
-            return res.status(404).json({
-                success: false,
-                message: 'Task not found.'
-            });
+            return res.status(404).json({ success: false, message: 'Task not found.' });
         }
 
         if (!canAccessTask(task, req)) {
-            return res.status(403).json({
-                success: false,
-                message: 'You are not allowed to modify this task.'
-            });
+            return res.status(403).json({ success: false, message: 'You are not allowed to modify this task.' });
         }
 
-        const attachment = task.attachments.id(
-            req.params.attachmentId
-        );
+        const attachment = task.attachments.id(req.params.attachmentId);
 
         if (!attachment) {
-            return res.status(404).json({
-                success: false,
-                message: 'Attachment not found.'
-            });
+            return res.status(404).json({ success: false, message: 'Attachment not found.' });
         }
 
-        await cloudinary.uploader.destroy(
-            attachment.public_id,
-            { resource_type: attachment.resourceType }
-        );
+        // Delete from local disk if it's a local file
+        if (attachment.filename) {
+            const filePath = path.join(__dirname, '../uploads', attachment.filename);
+            fs.unlink(filePath, (err) => {
+                if (err && err.code !== 'ENOENT') {
+                    console.error('File deletion error:', err.message);
+                }
+            });
+        }
 
         attachment.deleteOne();
         await task.save();
 
-        return res.status(200).json({
-            success: true,
-            message: 'Task attachment deleted successfully.'
-        });
+        return res.status(200).json({ success: true, message: 'Attachment deleted successfully.' });
     } catch (error) {
         next(error);
     }
 };
 
-module.exports = {
-    addTaskAttachment,
-    deleteTaskAttachment
-};
+module.exports = { addTaskAttachment, deleteTaskAttachment };
