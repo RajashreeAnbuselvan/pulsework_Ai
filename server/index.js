@@ -12,7 +12,7 @@ dotenv.config();
 
 const connectDB = require('./config/db');
 
-const authRoutes = require('./routes/auth.routes');
+const authRoutes = require("./routes/auth.routes");
 const taskRoutes = require('./routes/task.routes');
 const taskAttachmentRoutes = require('./routes/taskAttachment.routes');
 const aiRoutes = require('./routes/ai.routes');
